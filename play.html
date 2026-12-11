@@ -376,11 +376,11 @@
   </div>
 </div>
 
-<script src="questions_bank.js"></script>
-<script src="sound.js"></script>
-<script src="art-icons.js"></script>
-<script src="temple-scenes.js"></script>
-<script src="map36.js"></script>
+<script src="questions_bank.js?v=20261211b"></script>
+<script src="sound.js?v=20261211b"></script>
+<script src="art-icons.js?v=20261211b"></script>
+<script src="temple-scenes.js?v=20261211b"></script>
+<script src="map36.js?v=20261211b"></script>
 <script>
 (function () {
   const SAVE_KEY = 'ht36_solo_save_v2';
@@ -455,7 +455,7 @@
     $('mapView').classList.remove('hidden');
 
     const startDrawIdx = animateFromIdx !== null ? animateFromIdx : curIdx;
-    const speed = window.MAP36.getSpeedInfo(carried);
+    const speed = (window.MAP36 && window.MAP36.getSpeedInfo ? window.MAP36.getSpeedInfo(carried) : { durationMs: carried >= 3 ? 2600 : 1100, label: carried >= 3 ? "Hơi nặng lộc · Đi chậm lại!" : "Nhẹ nhàng · Đi nhanh!", short: carried >= 3 ? "Đi chậm" : "Đi nhanh ⚡", level: carried >= 3 ? "slow" : "fast" });
     $('mapMount').innerHTML = window.MAP36.renderSVG(startDrawIdx, completed, bank.questions, { carried, stored });
     $('blessingBar').classList.toggle('heavy', carried >= 3);
     $('blessingStatus').textContent = `🎒 Đang mang: ${carried} lộc · ${speed.label}`;
@@ -660,7 +660,7 @@
     const q = bank.questions[curIdx];
     cloudsCleared = 4;
 
-    const blessingName = window.MAP36.getBlessing(curIdx);
+    const blessingName = (window.MAP36 && window.MAP36.getBlessing ? window.MAP36.getBlessing(curIdx) : "Oản lộc bình an");
     const wasNew = !completed.has(curIdx);
     if (isWin) {
       if (wasNew) {
@@ -685,7 +685,7 @@
     $('navRow').classList.add('hidden');
     $('pFeedback').textContent = '';
 
-    const spd = window.MAP36.getSpeedInfo(carried);
+    const spd = (window.MAP36 && window.MAP36.getSpeedInfo ? window.MAP36.getSpeedInfo(carried) : { durationMs: carried >= 3 ? 2600 : 1100, label: carried >= 3 ? "Hơi nặng lộc · Đi chậm lại!" : "Nhẹ nhàng · Đi nhanh!", short: carried >= 3 ? "Đi chậm" : "Đi nhanh ⚡", level: carried >= 3 ? "slow" : "fast" });
     $('resBadge').textContent = customTitle || (isWin ? `✓ CHÍNH XÁC · +${q.points} ĐIỂM!` : '📖 ĐÁP ÁN CHUẨN');
     $('resAns').textContent = q.answerText || q.answer;
     $('resBlessing').textContent = `🎁 Ra về nhận lộc: ${blessingName} · Đang mang ${carried} túi (${spd.short})`;
