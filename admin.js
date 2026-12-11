@@ -8,6 +8,8 @@
     stQuestion: document.getElementById('stQuestion'),
     stTime: document.getElementById('stTime'),
     stHearts: document.getElementById('stHearts'),
+    stBlessings: document.getElementById('stBlessings'),
+    btnDepositAdela: document.getElementById('btnDepositAdela'),
     ansTopic: document.getElementById('ansTopic'),
     ansMain: document.getElementById('ansMain'),
     ansHints: document.getElementById('ansHints'),
@@ -48,6 +50,16 @@
     el.stQuestion.textContent = `Điểm ${s.currentIndex + 1}/${s.totalQuestions} (Mở ${s.completedCount || 0}/36)`;
     el.stTime.textContent = `⏱ 00:${String(s.timeLeft).padStart(2, '0')}`;
     el.stHearts.textContent = `❤️ ${s.hearts}/${s.heartTarget}`;
+    const carried = s.carriedBlessings || 0;
+    const stored = s.storedInAdela || 0;
+    if (el.stBlessings) {
+      el.stBlessings.textContent = `🎒 ${carried} lộc${carried >= 3 ? ' (Chậm!)' : ''} · 📦 ADELA: ${stored}`;
+    }
+    if (el.btnDepositAdela) {
+      el.btnDepositAdela.textContent = carried > 0
+        ? `📦 Gửi ${carried} phần Lộc vào Tủ ADELA (Nhẹ bước đi nhanh!)`
+        : `📦 Gửi Lộc vào Tủ ADELA (Hiện đang nhẹ: 0 lộc)`;
+    }
 
     const q = s.question;
     el.ansTopic.textContent = q.topic;
@@ -126,6 +138,7 @@
   document.getElementById('btnHintCloud').onclick = () => send('HINT_OR_CLOUD');
   document.getElementById('btnAdd25').onclick = () => send('ADD_HEARTS', { amount: 25, user: '@phong_live' });
   document.getElementById('btnAdd100').onclick = () => send('ADD_HEARTS', { amount: 100, user: '@phong_live' });
+  if (el.btnDepositAdela) el.btnDepositAdela.onclick = () => send('DEPOSIT_ADELA');
   document.getElementById('btnToggleGuides').onclick = () => send('TOGGLE_GUIDES');
   document.getElementById('btnToggleAutoNext').onclick = () => send('TOGGLE_AUTONEXT');
   document.getElementById('btnToggleSound').onclick = () => send('TOGGLE_SOUND');

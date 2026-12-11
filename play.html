@@ -233,7 +233,38 @@
     }
     .res-badge { font-size: 13px; font-weight: 800; color: #9cf0ca; letter-spacing: 0.6px; }
     .res-ans { font-size: 26px; font-weight: 900; color: #ffe799; }
+    .res-blessing {
+      font-size: 14px; font-weight: 800; color: #ffebb0;
+      background: rgba(217, 148, 24, 0.28); border: 1.5px solid #f5cf72;
+      padding: 8px 12px; border-radius: 12px;
+    }
     .res-fact { font-size: 14px; line-height: 1.5; color: #ecfff5; background: rgba(255,255,255,0.09); padding: 10px 12px; border-radius: 12px; }
+
+    /* Blessing / ADELA Locker Strip on Map */
+    .blessing-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #fdf6e4; border: 1.5px solid #e2c178; border-radius: 14px; padding: 10px 12px;
+      font-size: 13px; font-weight: 800; color: #4d3014;
+    }
+    .blessing-bar.heavy { background: #fff0ed; border-color: #db4b3b; color: #9e1b14; }
+    .btn-adela {
+      background: linear-gradient(135deg, #137d8c, #188a58); color: #fff;
+      box-shadow: 0 6px 16px rgba(19, 125, 140, 0.28);
+    }
+    .adela-modal {
+      position: fixed; inset: 0; background: rgba(20, 14, 10, 0.78); backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 99;
+    }
+    .adela-modal-box {
+      width: 100%; max-width: 440px; background: #fffdf8; border: 2.5px solid #d6ae60;
+      border-radius: 22px; padding: 20px; text-align: center;
+      display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+    }
+    .adela-modal-box img { width: 100%; max-width: 340px; margin: 0 auto; height: auto; }
+    .adela-otp-pill {
+      background: #e9f8f0; border: 1.5px solid #59c48d; color: #13613a;
+      padding: 10px 12px; border-radius: 12px; font-size: 14px; font-weight: 800;
+    }
 
     .foot-links {
       display: flex; justify-content: space-between; align-items: center;
@@ -262,6 +293,11 @@
   <!-- VIEW 1: 36-NODE JOURNEY MAP -->
   <section class="card" id="mapView">
     <div class="map-wrap" id="mapMount"></div>
+    <div class="blessing-bar" id="blessingBar">
+      <span id="blessingStatus">🎒 Đang mang: 0 lộc · Bước đi nhẹ nhàng ⚡</span>
+      <span id="adelaStoredBadge">📦 Tủ ADELA: 0</span>
+    </div>
+    <button class="btn btn-adela hidden" id="btnDepositAdela">📦 Gửi Lộc vào Tủ ADELA giữa đường (Nhẹ bước!)</button>
     <button class="btn btn-primary" id="btnEnterTemple">🚶 Bước vào Điểm 01</button>
     <div class="btn-row">
       <button class="btn btn-soft" id="btnPrevNode">⏮ Lùi 1 điểm</button>
@@ -303,10 +339,26 @@
     <div class="result-box hidden" id="resultBox">
       <div class="res-badge" id="resBadge">✓ CHÍNH XÁC!</div>
       <div class="res-ans" id="resAns">ĐỀN CÔ BƠ</div>
+      <div class="res-blessing" id="resBlessing">🎁 Nhận lộc: Oản lộc bình an</div>
       <div class="res-fact" id="resFact"></div>
+      <button type="button" class="btn btn-adela hidden" id="btnQuickAdela">📦 Nặng lộc rồi! Gửi vào Tủ ADELA trước khi đi tiếp</button>
       <button type="button" class="btn btn-gold" id="btnNextTemple">🚶 Đi tiếp Cửa Đền tiếp theo</button>
     </div>
   </section>
+
+  <!-- ADELA SMART LOCKER DEPOSIT MODAL -->
+  <div class="adela-modal hidden" id="adelaModal">
+    <div class="adela-modal-box">
+      <div style="font-size:13px;font-weight:900;color:#147a4c;letter-spacing:0.6px;">📦 TRẠM TỦ SẮT ADELA GIỮA ĐƯỜNG</div>
+      <img src="tu_adela.png" alt="Tủ sắt ADELA"/>
+      <h3 id="adelaModalTitle" style="font-size:20px;font-weight:900;color:#2e1c11;">Đã gửi 3 phần lộc vào Tủ ADELA!</h3>
+      <div class="adela-otp-pill" id="adelaModalOtp">🔐 Mã OTP giữ lộc: 4829 · Tổng trong tủ: 3 lộc</div>
+      <p style="font-size:13.5px;color:#5c4430;font-weight:600;line-height:1.45;">
+        Lộc đã được cất gọn an toàn trong tủ ADELA, tay nhẹ tênh — Hành Giả đi nhanh phăm phăm tới cửa đền tiếp theo!
+      </p>
+      <button type="button" class="btn btn-primary" id="btnCloseAdela">⚡ Đi tiếp nhẹ nhàng!</button>
+    </div>
+  </div>
 
   <!-- VIEW 3: VICTORY 36/36 -->
   <section class="card hidden" id="victoryView" style="text-align:center; padding:26px 18px;">
@@ -331,10 +383,12 @@
 <script src="map36.js"></script>
 <script>
 (function () {
-  const SAVE_KEY = 'ht36_solo_save_v1';
+  const SAVE_KEY = 'ht36_solo_save_v2';
   let bank = null;
   let curIdx = 0;
   let score = 0;
+  let carried = 0;
+  let stored = 0;
   let completed = new Set();
   let timeLeft = 45;
   let timer = null;
@@ -352,7 +406,7 @@
 
   function saveProgress() {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ curIdx, score, completed: [...completed] }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ curIdx, score, carried, stored, completed: [...completed] }));
     } catch (_) {}
   }
 
@@ -362,9 +416,26 @@
       if (raw) {
         curIdx = Number(raw.curIdx) || 0;
         score = Number(raw.score) || 0;
+        carried = Number(raw.carried) || 0;
+        stored = Number(raw.stored) || 0;
         completed = new Set(raw.completed || []);
       }
     } catch (_) {}
+  }
+
+  function depositToAdela() {
+    if (carried <= 0) return;
+    const sent = carried;
+    stored += sent;
+    carried = 0;
+    const otp = String(Math.floor(1000 + Math.random() * 9000));
+    saveProgress();
+    window.GameSound.playWin();
+    $('adelaModalTitle').textContent = `Đã gửi ${sent} phần lộc vào Tủ ADELA!`;
+    $('adelaModalOtp').textContent = `🔐 Mã OTP giữ lộc: ${otp} · Kho Tủ ADELA: ${stored} lộc`;
+    $('adelaModal').classList.remove('hidden');
+    $('btnQuickAdela').classList.add('hidden');
+    if (!$('mapView').classList.contains('hidden')) showMap();
   }
 
   function updateHeader() {
@@ -384,11 +455,27 @@
     $('mapView').classList.remove('hidden');
 
     const startDrawIdx = animateFromIdx !== null ? animateFromIdx : curIdx;
-    $('mapMount').innerHTML = window.MAP36.renderSVG(startDrawIdx, completed, bank.questions);
+    const speed = window.MAP36.getSpeedInfo(carried);
+    $('mapMount').innerHTML = window.MAP36.renderSVG(startDrawIdx, completed, bank.questions, { carried, stored });
+    $('blessingBar').classList.toggle('heavy', carried >= 3);
+    $('blessingStatus').textContent = `🎒 Đang mang: ${carried} lộc · ${speed.label}`;
+    $('adelaStoredBadge').textContent = `📦 Tủ ADELA: ${stored}`;
+    $('btnDepositAdela').classList.toggle('hidden', carried === 0);
+    $('btnDepositAdela').textContent = carried >= 3
+      ? `📦 Nặng quá (${carried} lộc)! Gửi vào Tủ ADELA đi cho nhanh!`
+      : `📦 Gửi ${carried} phần Lộc vào Tủ ADELA giữa đường`;
+
     $('btnEnterTemple').textContent = completed.has(curIdx)
       ? `🚪 Chơi lại Điểm ${String(curIdx + 1).padStart(2, '0')}`
       : `🚶 Bước vào Điểm ${String(curIdx + 1).padStart(2, '0')}`;
     updateHeader();
+
+    // Tapping any Roadside ADELA Locker station on map deposits blessings immediately!
+    $('mapMount').querySelectorAll('.adela-map-station').forEach(st => {
+      st.onclick = () => {
+        if (carried > 0) depositToAdela();
+      };
+    });
 
     // Allow tapping any unlocked or current node on the map
     $('mapMount').querySelectorAll('.map-node').forEach(g => {
@@ -408,9 +495,10 @@
         const pilgrim = document.getElementById('mapPilgrim');
         if (pilgrim && target) {
           window.GameSound.playReveal();
+          pilgrim.style.transitionDuration = `${speed.durationMs}ms`;
           pilgrim.style.transform = `translate(${target.x}px, ${target.y - 36}px)`;
         }
-        setTimeout(() => enterTemple(curIdx), 1350);
+        setTimeout(() => enterTemple(curIdx), speed.durationMs + 260);
       }, 220);
     }
   }
@@ -572,14 +660,20 @@
     const q = bank.questions[curIdx];
     cloudsCleared = 4;
 
+    const blessingName = window.MAP36.getBlessing(curIdx);
+    const wasNew = !completed.has(curIdx);
     if (isWin) {
-      if (!completed.has(curIdx)) {
+      if (wasNew) {
         score += (q.points || 100);
+        carried += 1;
         completed.add(curIdx);
       }
       window.GameSound.playWin();
     } else {
-      completed.add(curIdx);
+      if (wasNew) {
+        carried += 1;
+        completed.add(curIdx);
+      }
       window.GameSound.playTimeUp();
     }
     saveProgress();
@@ -591,8 +685,14 @@
     $('navRow').classList.add('hidden');
     $('pFeedback').textContent = '';
 
+    const spd = window.MAP36.getSpeedInfo(carried);
     $('resBadge').textContent = customTitle || (isWin ? `✓ CHÍNH XÁC · +${q.points} ĐIỂM!` : '📖 ĐÁP ÁN CHUẨN');
     $('resAns').textContent = q.answerText || q.answer;
+    $('resBlessing').textContent = `🎁 Ra về nhận lộc: ${blessingName} · Đang mang ${carried} túi (${spd.short})`;
+    $('btnQuickAdela').classList.toggle('hidden', carried < 2);
+    $('btnQuickAdela').textContent = carried >= 3
+      ? `📦 Nặng ${carried} lộc đi chậm lắm! Gửi vào Tủ ADELA ngay`
+      : `📦 Gửi ${carried} lộc vào Tủ ADELA cho nhẹ bước`;
     $('resFact').textContent = q.fact;
     $('btnNextTemple').textContent = curIdx + 1 < bank.questions.length
       ? `🚶 Bước sang Điểm ${String(curIdx + 2).padStart(2, '0')} / 36`
@@ -604,12 +704,15 @@
   $('btnEnterTemple').onclick = () => enterTemple(curIdx);
   $('btnBackMap').onclick = () => showMap();
   $('btnPrevNode').onclick = () => { curIdx = Math.max(0, curIdx - 1); saveProgress(); showMap(); };
+  $('btnDepositAdela').onclick = depositToAdela;
+  $('btnQuickAdela').onclick = depositToAdela;
+  $('btnCloseAdela').onclick = () => $('adelaModal').classList.add('hidden');
   $('btnResetProgress').onclick = () => {
     if (confirm('Chơi lại từ Điểm 01 nhé?')) {
-      curIdx = 0; score = 0; completed.clear(); saveProgress(); showMap();
+      curIdx = 0; score = 0; carried = 0; stored = 0; completed.clear(); saveProgress(); showMap();
     }
   };
-  $('btnPlayAgain').onclick = () => { curIdx = 0; score = 0; completed.clear(); saveProgress(); showMap(); };
+  $('btnPlayAgain').onclick = () => { curIdx = 0; score = 0; carried = 0; stored = 0; completed.clear(); saveProgress(); showMap(); };
 
   $('btnHint').onclick = () => {
     if (solved) return;

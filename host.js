@@ -12,6 +12,10 @@
     bank: null,
     viewMode: 'map', // 'map' (36-Node Journey Map) | 'puzzle' (Active Temple Challenge)
     completedNodes: new Set(),
+    carriedBlessings: 0, // Lộc đang mang trên tay (>=3 đi chậm, >=5 đi rất chậm!)
+    storedInAdela: 0,    // Lộc đã gửi gọn vào Tủ sắt ADELA giữa đường
+    lastBlessingName: '',
+    adelaModal: null,    // { sentCount, otp, totalStored } when showing ADELA Locker animation
     currentIndex: 0,
     timeLeft: QUESTION_DURATION,
     running: false,
@@ -62,9 +66,13 @@
     heartCountText: document.getElementById('heartCountText'),
     heartFill: document.getElementById('heartFill'),
     revealOverlay: document.getElementById('revealOverlay'),
+    adelaOverlay: document.getElementById('adelaOverlay'),
+    adelaTitle: document.getElementById('adelaTitle'),
+    adelaOtp: document.getElementById('adelaOtp'),
     ovKicker: document.getElementById('ovKicker'),
     ovAnswer: document.getElementById('ovAnswer'),
     ovWinner: document.getElementById('ovWinner'),
+    ovBlessing: document.getElementById('ovBlessing'),
     ovFact: document.getElementById('ovFact'),
     ovNext: document.getElementById('ovNext'),
     finalOverlay: document.getElementById('finalOverlay'),
@@ -213,20 +221,41 @@
     render();
     broadcastState();
 
-    // Step 2: After 260ms, move pilgrim smoothly to nextIdx on the map!
+    // Step 2: Move pilgrim smoothly to nextIdx — SPEED DEPENDS ON CARRIED BLESSINGS!
+    const speed = window.MAP36.getSpeedInfo(state.carriedBlessings);
     travelHandle = setTimeout(() => {
       state.currentIndex = nextIdx;
       window.GameSound.playReveal();
       const targetNode = window.MAP36.NODES[nextIdx];
       const pilgrim = document.getElementById('mapPilgrim');
       if (pilgrim && targetNode) {
-        pilgrim.style.transform = `translate(${targetNode.x}px, ${targetNode.y - 38}px)`;
+        pilgrim.style.transitionDuration = `${speed.durationMs}ms`;
+        pilgrim.style.transform = `translate(${targetNode.x}px, ${targetNode.y - 36}px)`;
       }
-      // Step 3: After pilgrim arrives (1.45s), open the new Temple Challenge!
+      // Step 3: After pilgrim arrives (longer if carrying heavy blessings!), open new Temple!
       travelHandle = setTimeout(() => {
         loadQuestion(nextIdx, true, 'puzzle');
-      }, 1450);
+      }, speed.durationMs + 250);
     }, 260);
+  }
+
+  let adelaTimer = null;
+  function depositToAdelaLocker(byUser = null) {
+    if (state.carriedBlessings <= 0) return;
+    clearTimeout(adelaTimer);
+    const sent = state.carriedBlessings;
+    state.storedInAdela += sent;
+    state.carriedBlessings = 0;
+    const otp = String(Math.floor(1000 + Math.random() * 9000));
+    state.adelaModal = { sentCount: sent, otp, totalStored: state.storedInAdela, byUser };
+    window.GameSound.playWin();
+    render();
+    broadcastState();
+    adelaTimer = setTimeout(() => {
+      state.adelaModal = null;
+      render();
+      broadcastState();
+    }, 3600);
   }
 
   function toggleMapView() {
@@ -377,6 +406,15 @@
     state.recentFeed.unshift({ user, text, ts: Date.now(), matched: false });
     if (state.recentFeed.length > 25) state.recentFeed.pop();
 
+    const normComment = normalizeVN(text);
+
+    // Audience can trigger Roadside ADELA Smart Locker anytime pilgrim carries >= 2 blessings!
+    if (state.carriedBlessings >= 2 && /\b(gui tu|gui loc|tu adela|adela|cat loc)\b/.test(normComment)) {
+      state.recentFeed[0].matched = true;
+      depositToAdelaLocker(user);
+      return;
+    }
+
     if (state.revealed || state.showFinal) {
       broadcastState();
       return;
@@ -384,7 +422,6 @@
 
     const q = currentQ();
     if (!q) return;
-    const normComment = normalizeVN(text);
     const candidates = [q.answer, ...(q.aliases || [])].map(normalizeVN).filter(Boolean);
 
     let matched = false;
@@ -412,7 +449,14 @@
     stopTimer();
     state.revealed = true;
     state.cloudsCleared = 4;
+    const wasNew = !state.completedNodes.has(state.currentIndex);
     state.completedNodes.add(state.currentIndex);
+
+    // Temple grants a Blessing when departing after solving!
+    state.lastBlessingName = window.MAP36.getBlessing(state.currentIndex);
+    if (wasNew || winnerName) {
+      state.carriedBlessings += 1;
+    }
 
     let awardedPoints = q.points || 100;
     // Early bonus for Stage 2 if guessed while clouds still remain
@@ -462,6 +506,9 @@
   function resetAllScores() {
     state.scores = {};
     state.completedNodes.clear();
+    state.carriedBlessings = 0;
+    state.storedInAdela = 0;
+    state.adelaModal = null;
     state.lastResult = null;
     state.recentFeed = [];
     loadQuestion(0, false, 'map');
@@ -731,14 +778,21 @@
     el.stagePill.textContent = `MIỀN ${st.id}/4 · ${st.name.toUpperCase()}`;
     el.questionCounter.textContent = `Điểm ${String(state.currentIndex + 1).padStart(2, '0')} / ${state.bank.questions.length}`;
     el.ruleStrip.textContent = state.viewMode === 'map'
-      ? `🗺️ HÀNH TRÌNH TÌM VỀ 36 CỬA ĐỀN · ĐÃ MỞ ${state.completedNodes.size}/36 ĐIỂM · THẢ TIM CỔ VŨ HÀNH GIẢ!`
+      ? (state.carriedBlessings >= 3
+          ? `🎒 NẶNG LỘC (${state.carriedBlessings} túi) · ĐI CHẬM RỒI! GÕ "GỬI TỦ ADELA" ĐỂ NHẸ BƯỚC!`
+          : `🗺️ HÀNH TRÌNH 36 CỬA ĐỀN · ĐÃ MỞ ${state.completedNodes.size}/36 ĐIỂM · GÕ "GỬI TỦ ADELA" KHI NẶNG LỘC!`)
       : st.rule;
     el.topicBadge.textContent = q.topic;
     el.ptsBadge.textContent = `🏆 +${q.points} điểm nhanh nhất`;
 
-    // Render 36-Node Map & toggle Map vs Puzzle cleanly
+    // Render 36-Node Map with live Blessing & ADELA Locker status
     if (window.MAP36 && el.map36Mount) {
-      el.map36Mount.innerHTML = window.MAP36.renderSVG(state.currentIndex, state.completedNodes, state.bank.questions);
+      el.map36Mount.innerHTML = window.MAP36.renderSVG(
+        state.currentIndex,
+        state.completedNodes,
+        state.bank.questions,
+        { carried: state.carriedBlessings, stored: state.storedInAdela }
+      );
     }
     el.map36Card.classList.toggle('dimmed', state.viewMode !== 'map');
     el.puzzleCard.classList.toggle('hidden-panel', state.viewMode !== 'puzzle');
@@ -772,11 +826,19 @@
       el.lastFact.textContent = state.lastResult.fact;
     }
 
-    // Overlays
-    if (state.showFinal) {
+    // Overlays (ADELA Deposit > Final Podium > Answer Reveal)
+    if (state.adelaModal) {
+      el.revealOverlay.classList.remove('visible');
+      el.finalOverlay.classList.remove('visible');
+      el.adelaOverlay.classList.add('visible');
+      el.adelaTitle.textContent = `ĐÃ GỬI ${state.adelaModal.sentCount} PHẦN LỘC VÀO TỦ ADELA!`;
+      el.adelaOtp.textContent = `🔐 Mã OTP giữ lộc: ${state.adelaModal.otp} · Kho Tủ ADELA: ${state.adelaModal.totalStored} lộc${state.adelaModal.byUser ? ` · Cảm ơn ${state.adelaModal.byUser}` : ''}`;
+    } else if (state.showFinal) {
+      el.adelaOverlay.classList.remove('visible');
       el.revealOverlay.classList.remove('visible');
       el.finalOverlay.classList.add('visible');
     } else if (state.revealed) {
+      el.adelaOverlay.classList.remove('visible');
       el.finalOverlay.classList.remove('visible');
       el.revealOverlay.classList.add('visible');
       const r = state.lastResult;
@@ -786,9 +848,14 @@
       el.ovWinner.textContent = r && r.winner
         ? `🎉 Nhanh nhất: ${r.winner} (+${r.points} điểm)`
         : 'Cả nhà cùng ghi nhớ tích hay để qua câu tiếp nhé!';
+      const spd = window.MAP36.getSpeedInfo(state.carriedBlessings);
+      el.ovBlessing.textContent = `🎁 Ra về nhận lộc: ${state.lastBlessingName} · Đang mang ${state.carriedBlessings} túi (${spd.short})`;
       el.ovFact.textContent = q.fact;
-      el.ovNext.textContent = state.autoNext ? 'Tự động sang câu tiếp theo sau vài giây...' : 'Chờ Host Quỳnh bấm sang câu tiếp theo';
+      el.ovNext.textContent = state.carriedBlessings >= 3
+        ? '🎒 Mang nhiều lộc quá sẽ đi chậm — Gõ "Gửi tủ ADELA" để cất lộc đi cho nhanh!'
+        : (state.autoNext ? 'Tự động bước sang Cửa Đền tiếp theo sau vài giây...' : 'Chờ Host Quỳnh bấm bước sang Cửa Đền tiếp theo');
     } else {
+      el.adelaOverlay.classList.remove('visible');
       el.revealOverlay.classList.remove('visible');
       el.finalOverlay.classList.remove('visible');
     }
@@ -804,6 +871,8 @@
       state: {
         viewMode: state.viewMode,
         completedCount: state.completedNodes.size,
+        carriedBlessings: state.carriedBlessings,
+        storedInAdela: state.storedInAdela,
         currentIndex: state.currentIndex,
         totalQuestions: state.bank ? state.bank.questions.length : 0,
         question: currentQ(),
@@ -835,6 +904,7 @@
       case 'REQUEST_STATE': broadcastState(); break;
       case 'TOGGLE_MAP': toggleMapView(); break;
       case 'TRAVEL_NEXT': travelToNextTemple(); break;
+      case 'DEPOSIT_ADELA': depositToAdelaLocker(cmd.user || null); break;
       case 'TOGGLE_PAUSE':
         if (state.viewMode === 'map') loadQuestion(state.currentIndex, true, 'puzzle');
         else togglePause();
@@ -889,6 +959,7 @@
       else togglePause();
     }
     else if (k === 'm') toggleMapView();
+    else if (k === 'a') depositToAdelaLocker(null);
     else if (k === 'n') travelToNextTemple();
     else if (k === 'p') loadQuestion(state.currentIndex - 1, false, 'map');
     else if (k === 'h') addHearts(50, '@phong_live');
